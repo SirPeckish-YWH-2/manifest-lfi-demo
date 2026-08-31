@@ -1,0 +1,8 @@
+# Base (trusted) manifest for the demo victim repo. Minimal but valid.
+# This is what the workflow checks out from the base branch; it parses cleanly.
+# The attacker's fork PR replaces it with pr-west.yml (the poisoned version).
+manifest:
+  version: "0.13"
+  self:
+    path: nrf
+  projects: []

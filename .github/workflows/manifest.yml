@@ -1,0 +1,62 @@
+# DEMO of the sdk-nrf Manifest workflow LFI, on infrastructure you control.
+# This is nrfconnect/sdk-nrf's .github/workflows/manifest.yml, UNCHANGED except:
+#   1. github-token swapped from secrets.NCS_NORDICBUILDER_ACTION_TOKEN to the
+#      auto-provided secrets.GITHUB_TOKEN, so the demo runs with no org-secret
+#      setup. The token is only used by the action to read the PR via the API;
+#      it is not what leaks and is not required for the file read.
+#   2. One added step, "Plant fake runner credential", that writes a throwaway
+#      ~/.netrc. This stands in for a credential-bearing file on the runner
+#      (as persists on a self-hosted runner, or is written by a prior step).
+#      The value is fake and is NOT a registered secret, so Actions does not
+#      mask it -- which is the point: arbitrary file bodies are not masked.
+# Everything that makes the bug fire (pull_request_target, no if: gate,
+# use-tree-checkout: true, west-import-flag: self, action pin) is verbatim.
+name: Manifest
+on: pull_request_target
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  manifest:
+    runs-on: ubuntu-24.04
+    name: Manifest
+    steps:
+      - name: Checkout the code
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          path: ncs/nrf
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: west setup
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        working-directory: ncs/nrf
+        run: |
+          pip3 install west
+          git config --global user.email "you@example.com"
+          git config --global user.name "Your Name"
+          west init -l . || true
+
+      # --- DEMO-ONLY step: simulate a credential file on the runner ----------
+      - name: Plant fake runner credential (DEMO ONLY - not a real secret)
+        run: |
+          printf 'machine github.com login runner-bot password ghp_FAKE_DEMO_ONLY_NOT_A_REAL_SECRET\n' > "$HOME/.netrc"
+          echo "Planted $HOME/.netrc for the demo."
+      # ----------------------------------------------------------------------
+
+      - name: Manifest
+        uses: zephyrproject-rtos/action-manifest@700ecf53942aba4433c070e5e58193f75c8eddde # v2.0.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          manifest-path: 'west.yml'
+          checkout-path: 'ncs/nrf'
+          use-tree-checkout: 'true'
+          west-import-flag: 'self'
+          check-impostor-commits: 'true'
+          label-prefix: 'manifest-'
+          verbosity-level: '1'
+          labels: 'manifest'
+          dnm-labels: 'DNM'
